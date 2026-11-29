@@ -191,11 +191,22 @@ function problem_assignments(sys, variables, values, keyword, index_of)
     keyed || return variables .=> values
 
     assignments = Pair{eltype(variables), Any}[]
+    isempty(values) && return assignments
+
+    index_positions = Dict{Any, Int}()
+    key_positions = Dict{Any, Int}()
+    for (position, variable) in pairs(variables)
+        index = index_of(sys, variable)
+        index === nothing || get!(index_positions, index, position)
+        get!(key_positions, variable, position)
+        get!(key_positions, Symbol(variable), position)
+    end
+
     seen = Set{Int}()
     for entry in values
         entry isa Pair || throw(ArgumentError("Expected only pairs in `$keyword` assignments"))
         key, value = entry
-        index = assignment_key_index(sys, variables, unwrap(key), index_of)
+        index = assignment_key_index(sys, unwrap(key), index_of, index_positions, key_positions)
         if index === nothing
             kind = keyword === :p ? "parameter" : "state"
             throw(ArgumentError("Expected a $kind key for `$keyword`, got $(repr(key))"))
@@ -208,15 +219,14 @@ function problem_assignments(sys, variables, values, keyword, index_of)
     return assignments
 end
 
-function assignment_key_index(sys, variables, key, index_of)
+function assignment_key_index(sys, key, index_of, index_positions, key_positions)
     if key isa Symbol || key isa SymbolicUtils.BasicSymbolic
         index = index_of(sys, key)
         if index !== nothing
-            return findfirst(variable -> isequal(index_of(sys, variable), index), variables)
+            return get(index_positions, index, nothing)
         end
     end
-    return key isa Symbol ? findfirst(variable -> Symbol(variable) === key, variables) :
-        findfirst(isequal(key), variables)
+    return get(key_positions, key, nothing)
 end
 
 """

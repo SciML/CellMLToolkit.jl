@@ -344,7 +344,7 @@ function find_list_value(doc::Document, names, source_map = nothing)
     varkeys = Set(keys(vars))
     groups = find_equivalence_groups(doc)
 
-    vals = Pair{eltype(names), Any}[]
+    vals = []
 
     for x in names
         source = isnothing(source_map) ? x : get(source_map, x, x)

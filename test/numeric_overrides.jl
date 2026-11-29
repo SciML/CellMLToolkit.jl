@@ -6,6 +6,22 @@ using Test
     model_path = joinpath(pkgdir(CellMLToolkit), "models", "lorenz.cellml.xml")
     model = CellModel(model_path)
 
+    @testset "Public assignment lists" begin
+        params = list_params(model)
+        states = list_states(model)
+        x = first(only(entry for entry in states if startswith(string(first(entry)), "main₊x(")))
+        for entries in (params, states)
+            @test count(entry -> entry isa Pair{<:Any, <:Real}, entries) == 3
+            map!(entry -> Symbol(first(entry)) => last(entry), entries, entries)
+            @test all(entry -> first(entry) isa Symbol, entries)
+        end
+        update_list!(params, :main₊rho, 31.0)
+        update_list!(states, Symbol(x), 6.0)
+        problem = ODEProblem(model, (0.0, 1.0); p = params, u0 = states)
+        @test problem.ps[:main₊rho] == 31.0
+        @test problem[:main₊x] == 6.0
+    end
+
     @testset "Numeric storage" begin
         precise = big"2.000000000000000000000000000000001"
         @testset "$list_entries" for list_entries in (list_params, list_states)
