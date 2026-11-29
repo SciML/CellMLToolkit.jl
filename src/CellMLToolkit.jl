@@ -3,6 +3,7 @@ module CellMLToolkit
 using EzXML: EzXML, elements, hasroot, namespace, nodecontent, parentnode, readxml, root
 using MathML: extract_mathml, parse_node
 using Memoize: @memoize
+using SymbolicIndexingInterface: is_parameter, is_variable
 using SymbolicUtils: SymbolicUtils, operation, unwrap
 using ModelingToolkit: ModelingToolkit, @parameters, @variables, Differential,
     Equation, ODEProblem, System,
@@ -132,7 +133,7 @@ import ModelingToolkit.ODEProblem
 
 """
     ModelingToolkit.ODEProblem(ml::CellModel, tspan; jac = false, level = 1,
-        p = list_params(ml), u0 = list_states(ml))
+        p = last.(list_params(ml)), u0 = last.(list_states(ml)))
 
 Construct a ModelingToolkit ODE problem from a `CellModel`.
 
@@ -170,12 +171,32 @@ true
 """
 function ODEProblem(
         ml::CellModel, tspan;
-        jac = false, level = 1, p = list_params(ml),
-        u0 = list_states(ml)
+        jac = false, level = 1, p = last.(list_params(ml)),
+        u0 = last.(list_states(ml))
     )
-    state_assignments = u0 isa AbstractVector{<:Pair} ? u0 : unknowns(ml.sys) .=> u0
-    parameter_assignments = p isa AbstractVector{<:Pair} ? p : parameters(ml.sys) .=> p
-    return ODEProblem(ml.sys, Pair[state_assignments; parameter_assignments], tspan; jac = jac)
+    sys = ml.sys
+    state_assignments = problem_assignments(sys, unknowns(sys), u0, :u0)
+    parameter_assignments = problem_assignments(sys, parameters(sys), p, :p)
+    return ODEProblem(sys, Pair[state_assignments; parameter_assignments], tspan; jac = jac)
+end
+
+function problem_assignments(sys, variables, values, keyword)
+    if values isa AbstractVector &&
+            (eltype(values) <: Pair || (!isempty(values) && all(value -> value isa Pair, values)))
+        for (key, _) in values
+            valid_key = if key isa Symbol
+                keyword === :p ? is_parameter(sys, key) : is_variable(sys, key)
+            else
+                any(isequal(unwrap(key)), variables)
+            end
+            if !valid_key
+                kind = keyword === :p ? "parameter" : "state"
+                throw(ArgumentError("Expected a $kind key for `$keyword`, got $(repr(key))"))
+            end
+        end
+        return values
+    end
+    return variables .=> values
 end
 
 """

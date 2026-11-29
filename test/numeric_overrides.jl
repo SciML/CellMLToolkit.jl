@@ -38,4 +38,23 @@ using Test
         @test problem.ps[:main₊rho] == 27.0
         @test problem[:main₊x] == 2 + im
     end
+
+    @testset "Broad parameter pair vector" begin
+        problem = ODEProblem(model, (0.0, 1.0); p = Any[:main₊rho => 29.0])
+        @test problem.ps[:main₊rho] == 29.0
+    end
+
+    @testset "Broad state pair vector" begin
+        problem = ODEProblem(model, (0.0, 1.0); u0 = Any[:main₊x => 4.0])
+        @test problem[:main₊x] == 4.0
+    end
+
+    @testset "Keyword assignment keys" begin
+        @test_throws ArgumentError("Expected a parameter key for `p`, got :main₊x") ODEProblem(
+            model, (0.0, 1.0); p = [:main₊x => 3.0], u0 = Pair[]
+        )
+        @test_throws ArgumentError("Expected a state key for `u0`, got :main₊rho") ODEProblem(
+            model, (0.0, 1.0); u0 = [:main₊rho => 30.0], p = Pair[]
+        )
+    end
 end
