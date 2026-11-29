@@ -18,7 +18,7 @@ err1 = sum(abs.(V1 .- V2)) / length(V1)
 # `ODESystem` is equivalent to doing so from a `CellModel`
 @test length(ModelingToolkit.initial_conditions(ml.sys)) > 0
 sys_prob = ODEProblem(ml.sys, nothing, (0, 10000.0))
-sol3 = solve(prob, Euler(), dt = 0.01, saveat = 1.0)
+sol3 = solve(sys_prob, Euler(), dt = 0.01, saveat = 1.0)
 V3 = map(x -> x[2], sol3.u)
 err2 = sum(abs.(V1 .- V3)) / length(V1)
 @test err2 ≈ 0
