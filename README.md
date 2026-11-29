@@ -146,8 +146,10 @@ Assume we want to change `IstimPeriod`. We can easily do this with the help of `
 ```Julia
   params = list_params(ml)
   update_list!(params, :stimulus_protocol₊IstimPeriod, 250.0)
-  prob = ODEProblem(ml, (0, 10000.0); p=last.(params))  # note that you need to pass last.(params) and not params itself to ODEProblem
+  prob = ODEProblem(ml, (0, 10000.0); p=params)
 ```
+
+To pass parameter values positionally, use `p=last.(params)` with the values in `list_params(ml)` order.
 
 The rest is the same as before.
 
