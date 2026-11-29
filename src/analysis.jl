@@ -7,7 +7,7 @@ function simplify_systems(systems)
         sys = last(x)
         print("simplifying $(nameof(sys))")
         try
-            sys = structural_simplify(sys)
+            sys = mtkcompile(sys)
             k = max(1, 50 - length(string(nameof(sys))))
             printstyled(repeat(" ", k) * "OK!"; color = :green)
             println()
@@ -15,4 +15,5 @@ function simplify_systems(systems)
             println(e)
         end
     end
+    return
 end

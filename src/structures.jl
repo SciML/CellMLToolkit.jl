@@ -5,7 +5,7 @@ end
 
 struct Component
     name::Symbol
-    node::EzXML.Node
+    node
     deps::Set{Symbol}
 end
 
@@ -22,7 +22,7 @@ variables(conn::Connection) = conn.vars
 
 struct Document
     path::AbstractString
-    xmls::Array{EzXML.Document}
+    xmls::Vector
     comps::Array{Component}
     conns::Array{Connection}
 end
@@ -30,7 +30,17 @@ end
 components(doc::Document) = doc.comps
 connections(doc::Document) = doc.conns
 
+"""
+    CellModel
+
+Parsed CellML model and generated ModelingToolkit system.
+
+# Fields
+
+  - `doc`: Parsed CellML document metadata.
+  - `sys`: ModelingToolkit system generated from the CellML components.
+"""
 struct CellModel
     doc::Document
-    sys::ODESystem
+    sys::System
 end

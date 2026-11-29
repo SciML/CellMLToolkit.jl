@@ -1,5 +1,3 @@
-using Random
-
 sym(x) = Symbol(x)
 
 function populate_dependency!(doc, comp)
@@ -7,19 +5,20 @@ function populate_dependency!(doc, comp)
     for x in list_encapsulation(doc, comp)
         push!(comp.deps, sym(x["component"]))
     end
+    return
 end
 
 function add_component!(doc, name, node, populate = true)
     comp = Component(name, node, Set{Symbol}())
     populate && populate_dependency!(doc, comp)
     push!(doc.comps, comp)
-    comp
+    return comp
 end
 
 function add_connection!(doc, c1, c2, vars)
     conn = Connection(c1, c2, vars)
     push!(doc.conns, conn)
-    conn
+    return conn
 end
 
 """
@@ -38,8 +37,10 @@ function load_cellml(path; resolve = true)
 
     for conn in list_connections(xml)
         c1, c2 = sym.(components_of(get_connection_component(conn)))
-        vars = [make_var(c1, v1) => make_var(c2, v2)
-                for (v1, v2) in variables_of.(list_connection_variables(conn))]
+        vars = [
+            make_var(c1, v1) => make_var(c2, v2)
+                for (v1, v2) in variables_of.(list_connection_variables(conn))
+        ]
         add_connection!(doc, c1, c2, vars)
     end
 
@@ -62,7 +63,7 @@ find_component(doc::Document, name) = find_component(doc.comps, name)
 implicit_name(sym) = Symbol("$(string(sym))")
 
 """
-    resolve_imports recursivelly resolves the imported components of doc.
+    resolve_imports recursively resolves the imported components of doc.
 """
 function resolve_imports!(doc::Document)
     for ϵ in list_imports(doc)  # εισαγωγή == import
@@ -110,10 +111,11 @@ function resolve_imports!(doc::Document)
             end
         end
     end
+    return
 end
 
 """
-    find_closure finds the transitive closure of a list of componenets (l) minus
+    find_closure finds the transitive closure of a list of components (l) minus
     the list itself, i.e., it returns the list of components in doc which are
     reachable through a chain of connections starting from any component in l.
 """
@@ -134,7 +136,7 @@ function find_closure(doc::Document, l)
         end
     end
 
-    [x for x in n if x ∉ l]
+    return [x for x in n if x ∉ l]
 end
 
 """
@@ -154,7 +156,7 @@ function list_top_cellml_files(dir)
     imported = Set{String}()
     for f in files
         xml = readxml(joinpath(dir, f))
-        for n in CellMLToolkit.list_imports(xml)
+        for n in list_imports(xml)
             push!(imported, n["xlink:href"])
         end
     end
@@ -163,5 +165,5 @@ function list_top_cellml_files(dir)
         printstyled("imported files are $imported\n"; color = :yellow)
     end
 
-    joinpath.(dir, [f for f in files if f ∉ imported])
+    return joinpath.(dir, [f for f in files if f ∉ imported])
 end

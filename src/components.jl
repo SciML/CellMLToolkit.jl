@@ -1,20 +1,17 @@
-using Setfield
-
-const cellml_ns(xml::EzXML.Document) = namespace(root(xml))
-const cellml_ns(node::EzXML.Node) = namespace(node)
+const cellml_ns(xml) = namespace(nodeof(xml))
 const mathml_ns = "http://www.w3.org/1998/Math/MathML"
 
-create_var(x) = Symbolics.unwrap((@variables $x)[1])
-create_var(x, iv) = Symbolics.unwrap((@variables $x(iv))[1])
+create_var(x) = unwrap((@variables $x)[1])
+create_var(x, iv) = unwrap((@variables $x(iv))[1])
 
 function create_param(x)
     y = Symbol(x)
-    first(@parameters $y)
+    return first(@parameters $y)
 end
 
 to_symbol(x::Symbol) = x
 to_symbol(x::AbstractString) = Symbol(x)
-to_symbol(x::EzXML.Node) = Symbol(x["name"])
+to_symbol(x) = Symbol(x["name"])
 to_symbol(comp::Component) = comp.name
 
 """
@@ -24,7 +21,7 @@ find_iv(doc::Document) = infer_iv(doc)[:β]
 
 function find_iv(doc::Document, comp)
     d = infer_iv(doc)
-    haskey(d, to_symbol(comp)) ? d[to_symbol(comp)] : d[:β]
+    return haskey(d, to_symbol(comp)) ? d[to_symbol(comp)] : d[:β]
 end
 
 get_ivₚ(doc::Document) = create_param(find_iv(doc))
@@ -90,8 +87,8 @@ names_to_varset(comp, l) = Set([make_var(comp, x) for x in l])
     comp that occur on the left-hand-side of an ODE or algebraic equation
 """
 function list_component_lhs(comp)
-    names_to_varset(comp, find_state_names(comp)) ∪
-    names_to_varset(comp, find_alg_names(comp))
+    return names_to_varset(comp, find_state_names(comp)) ∪
+        names_to_varset(comp, find_alg_names(comp))
 end
 
 """
@@ -102,7 +99,7 @@ list_all_lhs(doc::Document) = ∪([list_component_lhs(c) for c in components(doc
 
 """
     find_equivalence_groups categorizes all the variables in the doc document
-    based on the connections into equivalnce groups
+    based on the connections into equivalence groups
     it returns a Dictionary of Var to groups (Set of Vars)
 """
 @memoize function find_equivalence_groups(doc::Document)
@@ -170,7 +167,7 @@ end
 
 """
     pre_substitution generates the substitution rules to be applied to
-    individual systems before structural_simplify merges them together
+    individual systems before mtkcompile merges them together
 
     it morphes variables and parameters to their correct form for ModelingToolkit
     based on the global CellML doc information
@@ -182,22 +179,24 @@ function pre_substitution(doc::Document, comp, class)
     vars = to_symbol.(list_component_variables(comp))
 
     states = [create_var(x) => create_var(x, ivₚ) for x in vars if class[make_var(comp, x)]]
-    params = [create_var(x) => create_param(x)
-              for x in vars if !class[make_var(comp, x)] && !isequal(x, ivₘ)]
+    params = [
+        create_var(x) => create_param(x)
+            for x in vars if !class[make_var(comp, x)] && !isequal(x, ivₘ)
+    ]
     ivsub = [create_var(ivₘ) => ivₚ]
 
     return states ∪ params ∪ ivsub
 end
 
 function remove_rhs_diff(eqs)
-    [eq.lhs => eq.rhs for eq in eqs if operation(eq.lhs) isa Differential]
+    return [eq.lhs => eq.rhs for eq in eqs if operation(eq.lhs) isa Differential]
 end
 
 """
     post_substitution generates the substitution rules to be applied to
-    the merged system after structural_simplify is applied
+    the merged system after mtkcompile is applied
 
-    if changes the names of the indepedent variable (iv) in each system
+    if changes the names of the independent variable (iv) in each system
     to the global iv name
 
     TODO: this function assumes the basic iv name is the same among all systems
@@ -205,16 +204,32 @@ end
 function post_substitution(doc, systems)
     iv = find_iv(doc)
     ivₚ = get_ivₚ(doc)
-    [create_param(string(s) * "₊" * string(iv)) => ivₚ for s in keys(systems)]
+    return [create_param(string(s) * "₊" * string(iv)) => ivₚ for s in keys(systems)]
 end
 
 ##############################################################################
 
-substitute_eqs(eqs, s) = [substitute(eq.lhs, s) ~ substitute(eq.rhs, s) for eq in eqs]
+function _substitute_expr(expr, d)
+    result = substitute(expr, d)
+    # SymbolicUtils 4 doesn't descend into Differential arguments,
+    # so manually substitute inside them
+    if SymbolicUtils.iscall(result) && operation(result) isa Differential
+        diff_op = operation(result)
+        args = SymbolicUtils.arguments(result)
+        new_args = [substitute(a, d) for a in args]
+        result = diff_op(new_args...)
+    end
+    return result
+end
+
+function substitute_eqs(eqs, s)
+    d = Dict(s)
+    return [_substitute_expr(eq.lhs, d) ~ _substitute_expr(eq.rhs, d) for eq in eqs]
+end
 
 """
     process_components is the main entry point
-    it processes an doc document and returns a merged ODESystem
+    it processes an doc document and returns a merged System
 
     use simplify=false only for debugging purposes!
 """
@@ -226,19 +241,24 @@ function process_components(doc::Document; simplify = true)
     systems = subsystems(doc, class)
     post_sub = post_substitution(doc, systems)
 
-    sys = ODESystem(translate_connections(doc, systems, class),
-                    get_ivₚ(doc),
-                    systems = collect(values(systems)),
-                    name = gensym(:cellml))
+    sys = System(
+        Vector{Equation}(translate_connections(doc, systems, class)),
+        get_ivₚ(doc),
+        systems = collect(values(systems)),
+        name = gensym(:cellml)
+    )
 
     if simplify
-        sys = structural_simplify(sys)
+        sys = mtkcompile(sys)
         @set! sys.eqs = substitute_eqs(equations(sys), post_sub)
 
         # Defaults need to be set after simplifying as otherwise parameters and
         # states for which no defaults are available may still be present in
         # the system
-        @set! sys.defaults = Dict(find_list_value(doc, vcat(parameters(sys), states(sys))))
+        @set! sys.initial_conditions = merge(
+            Dict{Any, Any}(initial_conditions(sys)),
+            Dict{Any, Any}(find_list_value(doc, vcat(parameters(sys), unknowns(sys)), guesses(sys)))
+        )
     end
 
     return sys
@@ -251,12 +271,14 @@ end
     class is the output of classify_variables
 """
 function subsystems(doc::Document, class)
-    Dict{Symbol, ODESystem}(to_symbol(comp) => process_component(doc, comp, class)
-                            for comp in components(doc))
+    return Dict{Symbol, System}(
+        to_symbol(comp) => process_component(doc, comp, class)
+            for comp in components(doc)
+    )
 end
 
 """
-    process_component converts a single CellML component to an ODESystem
+    process_component converts a single CellML component to an System
 
     comp in the name of the component
     class is the output of classify_variables
@@ -271,17 +293,22 @@ function process_component(doc::Document, comp, class)
         eqs = vcat(parse_node.(math)...)
         eqs = substitute_eqs(eqs, pre_sub)
         sub_rhs = remove_rhs_diff(eqs)
-        eqs = [eq.lhs ~ substitute(eq.rhs, sub_rhs) for eq in eqs]
+        sub_rhs_dict = Dict(sub_rhs)
+        eqs = Equation[eq.lhs ~ substitute(eq.rhs, sub_rhs_dict) for eq in eqs]
     end
 
     ivₚ = get_ivₚ(doc)
-    ps = [last(x)
-          for x in values(pre_sub)
-          if ModelingToolkit.isparameter(last(x)) && !isequal(last(x), ivₚ)]
-    states = [last(x)
-              for x in values(pre_sub)
-              if !ModelingToolkit.isparameter(last(x)) && !isequal(last(x), ivₚ)]
-    ODESystem(eqs, ivₚ, states, ps; name = to_symbol(comp))
+    ps = [
+        last(x)
+            for x in values(pre_sub)
+            if isparameter(last(x)) && !isequal(last(x), ivₚ)
+    ]
+    states = [
+        last(x)
+            for x in values(pre_sub)
+            if !isparameter(last(x)) && !isequal(last(x), ivₚ)
+    ]
+    return System(eqs, ivₚ, states, ps; name = to_symbol(comp))
 end
 
 ###############################################################################
@@ -300,27 +327,28 @@ function collect_initiated_values(doc::Document)
             end
         end
     end
-    vars, syms
+    return vars, syms
 end
 
 function split_sym(sym)
     # # remove dependency, e.g., (time) from the end
     s = replace(string(sym), r"\([^\)]*\)" => "")
-    make_var(split(s, "₊")...)
+    return make_var(split(s, "₊")...)
 end
 
-find_sys_p(doc::Document, sys) = find_list_value(doc, parameters(sys))
-find_sys_u0(doc::Document, sys) = find_list_value(doc, states(sys))
+find_sys_p(doc::Document, sys) = find_list_value(doc, parameters(sys), guesses(sys))
+find_sys_u0(doc::Document, sys) = find_list_value(doc, unknowns(sys), guesses(sys))
 
-function find_list_value(doc::Document, names)
+function find_list_value(doc::Document, names, source_map = nothing)
     vars, syms = collect_initiated_values(doc)
     varkeys = Set(keys(vars))
     groups = find_equivalence_groups(doc)
 
-    vals = Pair{Num, Float64}[]
+    vals = Pair{eltype(names), Float64}[]
 
     for x in names
-        u = split_sym(x)
+        source = isnothing(source_map) ? x : get(source_map, x, x)
+        u = split_sym(source)
         u = haskey(syms, u) ? syms[u] : u
         var = groups[u] ∩ varkeys
         if length(var) == 0
