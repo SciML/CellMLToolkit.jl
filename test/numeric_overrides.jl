@@ -57,4 +57,55 @@ using Test
             model, (0.0, 1.0); u0 = [:main₊rho => 30.0], p = Pair[]
         )
     end
+
+    @testset "Canonical assignment keys" begin
+        params = list_params(model)
+        states = list_states(model)
+        rho = first(only(entry for entry in params if Symbol(first(entry)) === :main₊rho))
+        x = first(only(entry for entry in states if startswith(string(first(entry)), "main₊x(")))
+
+        @testset "Duplicate aliases" begin
+            parameter_aliases = Pair[:main₊rho => 30.0, rho => 29.0]
+            for p in (parameter_aliases, reverse(parameter_aliases))
+                @test_throws ArgumentError("Duplicate key $(repr(rho)) for `p`") ODEProblem(model, (0.0, 1.0); p)
+            end
+            state_aliases = Pair[:main₊x => 3.0, x => 4.0]
+            for u0 in (state_aliases, reverse(state_aliases))
+                @test_throws ArgumentError("Duplicate key $(repr(x)) for `u0`") ODEProblem(model, (0.0, 1.0); u0)
+            end
+            @test_throws ArgumentError("Duplicate key $(repr(x)) for `u0`") ODEProblem(
+                model, (0.0, 1.0); u0 = Pair[Symbol(x) => 3.0, x => 4.0]
+            )
+        end
+
+        @testset "Partial assignments" begin
+            sigma = first(only(entry for entry in params if Symbol(first(entry)) === :main₊sigma))
+            beta = first(only(entry for entry in params if Symbol(first(entry)) === :main₊beta))
+            y = first(only(entry for entry in states if startswith(string(first(entry)), "main₊y(")))
+            problem = ODEProblem(
+                model, (0.0, 1.0); p = Any[:main₊rho => sigma, beta => 3.0],
+                u0 = Any[Symbol(x) => 4.0, y => 5.0]
+            )
+            @test (problem.ps[:main₊rho], problem.ps[:main₊beta], problem.ps[:main₊sigma]) == (10.0, 3.0, 10.0)
+            @test (problem[:main₊x], problem[:main₊y], problem[:main₊z]) == (4.0, 5.0, 1.0)
+        end
+    end
+
+    @testset "Empty assignment vectors" begin
+        for assignments in (Pair[], Any[])
+            problem = ODEProblem(model, (0.0, 1.0); p = assignments, u0 = assignments)
+            @test (problem.ps[:main₊rho], problem[:main₊x]) == (28.0, 1.0)
+        end
+        @test_throws DimensionMismatch ODEProblem(model, (0.0, 1.0); p = Float64[])
+        @test_throws DimensionMismatch ODEProblem(model, (0.0, 1.0); u0 = Float64[])
+    end
+
+    @testset "Mixed positional and keyed inputs" begin
+        @test_throws ArgumentError("Expected only pairs in `p` assignments") ODEProblem(
+            model, (0.0, 1.0); p = Any[:main₊rho => 29.0, 27.0, 10.0]
+        )
+        @test_throws ArgumentError("Expected only pairs in `u0` assignments") ODEProblem(
+            model, (0.0, 1.0); u0 = Any[:main₊x => 4.0, 1.0, 1.0]
+        )
+    end
 end
