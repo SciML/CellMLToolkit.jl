@@ -2,7 +2,7 @@
 
 julia_version = "1.13.4"
 manifest_format = "2.1"
-project_hash = "61ee50ed1e7ff8dd74dc60a92022110193f1b01a"
+project_hash = "a07965563eb1e8007963953ffb27f2ca6d1b2696"
 
 [[deps.ADTypes]]
 deps = ["PrecompileTools"]
@@ -222,9 +222,9 @@ version = "1.13.0"
 
 [[deps.CellMLToolkit]]
 deps = ["EzXML", "MathML", "Memoize", "ModelingToolkit", "ModelingToolkitBase", "PrecompileTools", "Setfield", "SymbolicIndexingInterface", "SymbolicUtils"]
-path = "/home/runner/_work/CellMLToolkit.jl/CellMLToolkit.jl"
+path = "/home/runner/work/CellMLToolkit.jl/CellMLToolkit.jl"
 uuid = "03cb29e0-1ef4-4721-aa24-cf58a006576f"
-version = "2.19.2"
+version = "2.20.0"
 
 [[deps.CodecZlib]]
 deps = ["TranscodingStreams", "Zlib_jll"]
