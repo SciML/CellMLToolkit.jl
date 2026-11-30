@@ -3,6 +3,7 @@ module CellMLToolkit
 using EzXML: EzXML, elements, hasroot, namespace, nodecontent, parentnode, readxml, root
 using MathML: extract_mathml, parse_node
 using Memoize: @memoize
+using SymbolicIndexingInterface: parameter_index, variable_index
 using SymbolicUtils: SymbolicUtils, operation, unwrap
 using ModelingToolkit: ModelingToolkit, @parameters, @variables, Differential,
     Equation, ODEProblem, System,
@@ -150,8 +151,13 @@ ordering unless `p` or `u0` is supplied.
 
   - `jac`: Whether to request Jacobian generation from ModelingToolkit.
   - `level`: Retained for backward compatibility and otherwise ignored.
-  - `p`: Parameter values ordered like `list_params(ml)`.
-  - `u0`: Initial state values ordered like `list_states(ml)`.
+  - `p`: Parameter assignments from `list_params(ml)` or values in the same order.
+  - `u0`: Initial state assignments from `list_states(ml)` or values in the same order.
+
+Pair keys can be the symbolic variables from those lists, their `Symbol(key)`
+forms, or bare names such as `:main₊x`. Each variable can be assigned once.
+Partial assignments use model defaults for omitted variables. `Pair[]` and
+`Any[]` both request an empty assignment list.
 
 # Returns
 
@@ -173,7 +179,54 @@ function ODEProblem(
         jac = false, level = 1, p = last.(list_params(ml)),
         u0 = last.(list_states(ml))
     )
-    return ODEProblem(ml.sys, Pair[unknowns(ml.sys) .=> u0; parameters(ml.sys) .=> p], tspan; jac = jac)
+    sys = ml.sys
+    state_assignments = problem_assignments(sys, unknowns(sys), u0, :u0, variable_index)
+    parameter_assignments = problem_assignments(sys, parameters(sys), p, :p, parameter_index)
+    return ODEProblem(sys, Pair[state_assignments; parameter_assignments], tspan; jac = jac)
+end
+
+function problem_assignments(sys, variables, values, keyword, index_of)
+    keyed = values isa AbstractVector &&
+        (eltype(values) <: Pair || (isempty(values) ? eltype(values) === Any : any(value -> value isa Pair, values)))
+    keyed || return variables .=> values
+
+    assignments = Pair{eltype(variables), Any}[]
+    isempty(values) && return assignments
+
+    index_positions = Dict{Any, Int}()
+    key_positions = Dict{Any, Int}()
+    for (position, variable) in pairs(variables)
+        index = index_of(sys, variable)
+        index === nothing || get!(index_positions, index, position)
+        get!(key_positions, variable, position)
+        get!(key_positions, Symbol(variable), position)
+    end
+
+    seen = Set{Int}()
+    for entry in values
+        entry isa Pair || throw(ArgumentError("Expected only pairs in `$keyword` assignments"))
+        key, value = entry
+        index = assignment_key_index(sys, unwrap(key), index_of, index_positions, key_positions)
+        if index === nothing
+            kind = keyword === :p ? "parameter" : "state"
+            throw(ArgumentError("Expected a $kind key for `$keyword`, got $(repr(key))"))
+        end
+        variable = variables[index]
+        index in seen && throw(ArgumentError("Duplicate key $(repr(variable)) for `$keyword`"))
+        push!(seen, index)
+        push!(assignments, variable => value)
+    end
+    return assignments
+end
+
+function assignment_key_index(sys, key, index_of, index_positions, key_positions)
+    if key isa Symbol || key isa SymbolicUtils.BasicSymbolic
+        index = index_of(sys, key)
+        if index !== nothing
+            return get(index_positions, index, nothing)
+        end
+    end
+    return get(key_positions, key, nothing)
 end
 
 """
