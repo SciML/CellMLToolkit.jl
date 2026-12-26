@@ -8,16 +8,18 @@ function populate_dependency!(doc, comp)
     return
 end
 
-function add_component!(doc, name, node, populate = true)
+function add_component!(doc::Document, name::Symbol, node::XMLNodeT, populate::Bool = true)
     comp = Component(name, node, Set{Symbol}())
     populate && populate_dependency!(doc, comp)
     push!(doc.comps, comp)
+    invalidate_caches!(doc)
     return comp
 end
 
-function add_connection!(doc, c1, c2, vars)
+function add_connection!(doc::Document, c1::Symbol, c2::Symbol, vars::Vector{Pair{Var, Var}})
     conn = Connection(c1, c2, vars)
     push!(doc.conns, conn)
+    invalidate_caches!(doc)
     return conn
 end
 
@@ -37,7 +39,7 @@ function load_cellml(path; resolve = true)
 
     for conn in list_connections(xml)
         c1, c2 = sym.(components_of(get_connection_component(conn)))
-        vars = [
+        vars = Pair{Var, Var}[
             make_var(c1, v1) => make_var(c2, v2)
                 for (v1, v2) in variables_of.(list_connection_variables(conn))
         ]
@@ -52,7 +54,7 @@ end
 """
     find_component finds a component by name
 """
-function find_component(comps::Array{Component}, name)
+function find_component(comps::Vector{Component}, name)
     i = findfirst(x -> x.name == Symbol(name), comps)
     return i == nothing ? nothing : comps[i]
 end
@@ -106,7 +108,7 @@ function resolve_imports!(doc::Document)
             c1, c2 = components(conn)
             if haskey(L, c1) && haskey(L, c2)
                 d1, d2 = L[c1], L[c2]
-                vars = [Var(d1, v1.var) => Var(d2, v2.var) for (v1, v2) in conn.vars]
+                vars = Pair{Var, Var}[Var(d1, v1.var) => Var(d2, v2.var) for (v1, v2) in conn.vars]
                 add_connection!(doc, d1, d2, vars)
             end
         end
