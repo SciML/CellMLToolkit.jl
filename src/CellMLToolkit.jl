@@ -1,16 +1,16 @@
 module CellMLToolkit
 
-using EzXML: EzXML, elements, hasroot, namespace, nodecontent, parentnode, readxml, root
-using MathML: extract_mathml, parse_node
-using Memoize: @memoize
-using SymbolicIndexingInterface: parameter_index, variable_index
-using SymbolicUtils: SymbolicUtils, operation, unwrap
 using ModelingToolkit: ModelingToolkit, @parameters, @variables, Differential,
-    Equation, ODEProblem, System,
+    Equation, Num, ODEProblem, System,
     equations, parameters, mtkcompile,
     substitute, unknowns, initial_conditions, guesses
 using ModelingToolkitBase: isparameter
+using SymbolicIndexingInterface: parameter_index, variable_index
+using SymbolicUtils: SymbolicUtils, operation, unwrap
 using Setfield: @set!
+using Memoize: @memoize
+using EzXML: EzXML, elements, namespace, nodecontent, parentnode, readxml, root
+using MathML: extract_mathml, parse_node
 
 include("structures.jl")
 include("accessors.jl")

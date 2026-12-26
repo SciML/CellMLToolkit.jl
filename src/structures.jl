@@ -5,7 +5,7 @@ end
 
 struct Component
     name::Symbol
-    node
+    node::EzXML.Node
     deps::Set{Symbol}
 end
 
@@ -14,17 +14,26 @@ nameof(comp::Component) = comp.name
 struct Connection
     comp_1::Symbol
     comp_2::Symbol
-    vars::Array{Pair{Var}}
+    vars::Vector{Pair{Var, Var}}
 end
 
 components(conn::Connection) = (conn.comp_1, conn.comp_2)
 variables(conn::Connection) = conn.vars
 
 struct Document
-    path::AbstractString
-    xmls::Vector
-    comps::Array{Component}
-    conns::Array{Connection}
+    path::String
+    xmls::Vector{EzXML.Document}
+    comps::Vector{Component}
+    conns::Vector{Connection}
+end
+
+function Document(
+        path::AbstractString,
+        xmls::Vector{EzXML.Document},
+        comps::Vector{Component},
+        conns::Vector{Connection}
+    )
+    return Document(String(path), xmls, comps, conns)
 end
 
 components(doc::Document) = doc.comps
