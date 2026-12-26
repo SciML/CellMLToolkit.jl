@@ -8,7 +8,7 @@ using ModelingToolkitBase: isparameter
 using SymbolicIndexingInterface: parameter_index, variable_index
 using SymbolicUtils: SymbolicUtils, operation, unwrap
 using Setfield: @set!
-using EzXML: EzXML, elements, namespace, nodecontent, parentnode, readxml, root
+using EzXML: EzXML, elements, namespace, nodecontent, parentnode, parsexml, readxml, root
 using MathML: extract_mathml, parse_node
 
 include("structures.jl")
@@ -265,12 +265,36 @@ using PrecompileTools: @compile_workload, @setup_workload
 
 @setup_workload begin
     precompile_model_path = joinpath(@__DIR__, "..", "models", "lorenz.cellml.xml")
+    precompile_mathml = """
+    <math xmlns="http://www.w3.org/1998/Math/MathML">
+      <apply><eq/>
+        <ci>y</ci>
+        <apply><plus/>
+          <apply><divide/><apply><exp/><ci>x</ci></apply><apply><ln/><apply><power/><ci>x</ci><cn>2.0</cn></apply></apply></apply>
+          <piecewise>
+            <piece>
+              <cn>1.0</cn>
+              <apply><and/>
+                <apply><geq/><ci>x</ci><cn>0.0</cn></apply>
+                <apply><leq/><apply><floor/><ci>x</ci></apply><cn>10.0</cn></apply>
+              </apply>
+            </piece>
+            <otherwise><cn>0.0</cn></otherwise>
+          </piecewise>
+        </apply>
+      </apply>
+    </math>
+    """
     @compile_workload begin
         model = CellModel(precompile_model_path)
         getsys(model)
         list_params(model)
         list_states(model)
         ModelingToolkit.ODEProblem(model, (0.0, 1.0))
+        math_doc = parsexml(precompile_mathml)
+        for m in extract_mathml(math_doc)
+            parse_node(m)
+        end
     end
 end
 
