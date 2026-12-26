@@ -7,7 +7,7 @@ using ModelingToolkit: ModelingToolkit, @parameters, @variables, Differential,
 using SymbolicIndexingInterface: parameter_index, variable_index
 using SymbolicUtils: SymbolicUtils, operation, unwrap
 using Setfield: @set!
-using EzXML: EzXML, elements, hasroot, namespace, nodecontent, parentnode, parsexml, readxml, root
+using EzXML: EzXML, ElementNode, XMLDocument, elements, namespace, nodecontent, parentnode, parsexml, readxml, root
 using MathML: extract_mathml, parse_node
 
 include("structures.jl")

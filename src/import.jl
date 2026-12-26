@@ -8,7 +8,7 @@ function populate_dependency!(doc, comp)
     return
 end
 
-function add_component!(doc::Document, name::Symbol, node, populate::Bool = true)
+function add_component!(doc::Document, name::Symbol, node::XMLNodeT, populate::Bool = true)
     comp = Component(name, node, Set{Symbol}())
     populate && populate_dependency!(doc, comp)
     push!(doc.comps, comp)
@@ -31,7 +31,7 @@ end
 """
 function load_cellml(path; resolve = true)
     xml = readxml(path)
-    doc = Document(path, [xml], Component{typeof(root(xml))}[], Connection[])
+    doc = Document(path, [xml], Component[], Connection[])
 
     for c in list_components(xml)
         add_component!(doc, sym(c["name"]), c)
@@ -54,7 +54,7 @@ end
 """
     find_component finds a component by name
 """
-function find_component(comps::Vector{<:Component}, name)
+function find_component(comps::Vector{Component}, name)
     i = findfirst(x -> x.name == Symbol(name), comps)
     return i == nothing ? nothing : comps[i]
 end

@@ -3,9 +3,12 @@ struct Var
     var::Symbol
 end
 
-struct Component{N}
+const XMLDocT = typeof(XMLDocument())
+const XMLNodeT = typeof(ElementNode("cellml"))
+
+struct Component
     name::Symbol
-    node::N
+    node::XMLNodeT
     deps::Set{Symbol}
 end
 
@@ -20,10 +23,10 @@ end
 components(conn::Connection) = (conn.comp_1, conn.comp_2)
 variables(conn::Connection) = conn.vars
 
-mutable struct Document{D, N}
+mutable struct Document
     path::String
-    xmls::Vector{D}
-    comps::Vector{Component{N}}
+    xmls::Vector{XMLDocT}
+    comps::Vector{Component}
     conns::Vector{Connection}
     iv::Dict{Symbol, Symbol}
     groups::Dict{Var, Set{Var}}
@@ -35,11 +38,11 @@ end
 
 function Document(
         path::AbstractString,
-        xmls::Vector{D},
-        comps::Vector{Component{N}},
+        xmls::Vector{XMLDocT},
+        comps::Vector{Component},
         conns::Vector{Connection}
-    ) where {D, N}
-    return Document{D, N}(
+    )
+    return Document(
         String(path), xmls, comps, conns,
         Dict{Symbol, Symbol}(),
         Dict{Var, Set{Var}}(), false,
@@ -70,7 +73,7 @@ Parsed CellML model and generated ModelingToolkit system.
   - `doc`: Parsed CellML document metadata.
   - `sys`: ModelingToolkit system generated from the CellML components.
 """
-struct CellModel{Doc <: Document}
-    doc::Doc
+struct CellModel
+    doc::Document
     sys::System
 end

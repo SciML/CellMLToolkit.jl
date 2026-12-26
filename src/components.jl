@@ -11,8 +11,8 @@ end
 
 to_symbol(x::Symbol) = x
 to_symbol(x::AbstractString) = Symbol(x)
+to_symbol(x::XMLNodeT) = Symbol(x["name"])
 to_symbol(comp::Component) = comp.name
-to_symbol(x) = Symbol(x["name"])
 
 """
     find_iv finds the unique independent variable
