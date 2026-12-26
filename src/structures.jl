@@ -3,9 +3,9 @@ struct Var
     var::Symbol
 end
 
-struct Component
+struct Component{N}
     name::Symbol
-    node::EzXML.Node
+    node::N
     deps::Set{Symbol}
 end
 
@@ -20,40 +20,40 @@ end
 components(conn::Connection) = (conn.comp_1, conn.comp_2)
 variables(conn::Connection) = conn.vars
 
-struct Document
+mutable struct Document{D, N}
     path::String
-    xmls::Vector{EzXML.Document}
-    comps::Vector{Component}
+    xmls::Vector{D}
+    comps::Vector{Component{N}}
     conns::Vector{Connection}
     iv::Dict{Symbol, Symbol}
     groups::Dict{Var, Set{Var}}
-    groups_computed::Base.RefValue{Bool}
+    groups_computed::Bool
     init_vars::Dict{Var, Float64}
     init_syms::Dict{Var, Var}
-    init_computed::Base.RefValue{Bool}
+    init_computed::Bool
 end
 
 function Document(
         path::AbstractString,
-        xmls::Vector{EzXML.Document},
-        comps::Vector{Component},
+        xmls::Vector{D},
+        comps::Vector{Component{N}},
         conns::Vector{Connection}
-    )
-    return Document(
+    ) where {D, N}
+    return Document{D, N}(
         String(path), xmls, comps, conns,
         Dict{Symbol, Symbol}(),
-        Dict{Var, Set{Var}}(), Ref(false),
-        Dict{Var, Float64}(), Dict{Var, Var}(), Ref(false)
+        Dict{Var, Set{Var}}(), false,
+        Dict{Var, Float64}(), Dict{Var, Var}(), false
     )
 end
 
 function invalidate_caches!(doc::Document)
     empty!(doc.iv)
     empty!(doc.groups)
-    doc.groups_computed[] = false
+    doc.groups_computed = false
     empty!(doc.init_vars)
     empty!(doc.init_syms)
-    doc.init_computed[] = false
+    doc.init_computed = false
     return nothing
 end
 
@@ -70,7 +70,7 @@ Parsed CellML model and generated ModelingToolkit system.
   - `doc`: Parsed CellML document metadata.
   - `sys`: ModelingToolkit system generated from the CellML components.
 """
-struct CellModel
-    doc::Document
+struct CellModel{Doc <: Document}
+    doc::Doc
     sys::System
 end

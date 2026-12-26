@@ -4,11 +4,10 @@ using ModelingToolkit: ModelingToolkit, @parameters, @variables, Differential,
     Equation, Num, ODEProblem, System,
     equations, parameters, mtkcompile,
     substitute, unknowns, initial_conditions, guesses
-using ModelingToolkitBase: isparameter
 using SymbolicIndexingInterface: parameter_index, variable_index
 using SymbolicUtils: SymbolicUtils, operation, unwrap
 using Setfield: @set!
-using EzXML: EzXML, elements, namespace, nodecontent, parentnode, parsexml, readxml, root
+using EzXML: EzXML, elements, hasroot, namespace, nodecontent, parentnode, parsexml, readxml, root
 using MathML: extract_mathml, parse_node
 
 include("structures.jl")

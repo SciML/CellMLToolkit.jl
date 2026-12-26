@@ -12,9 +12,8 @@ cellml_ns(doc::Document) = cellml_ns(first(doc.xmls))
 cellml_ns(comp::Component) = cellml_ns(comp.node)
 
 nodeof(doc::Document) = root(first(doc.xmls))
-nodeof(xml::EzXML.Document) = root(xml)
-nodeof(node::EzXML.Node) = node
 nodeof(comp::Component) = comp.node
+nodeof(xml) = applicable(hasroot, xml) ? root(xml) : xml
 
 """
     list_components returns the list of CellML <Component>s
@@ -160,6 +159,6 @@ function list_encapsulation(doc, comp)
                 return nodes
             end
         end
-        return EzXML.Node[]
+        return similar(groups, 0)
     end
 end

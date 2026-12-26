@@ -11,8 +11,8 @@ end
 
 to_symbol(x::Symbol) = x
 to_symbol(x::AbstractString) = Symbol(x)
-to_symbol(x::EzXML.Node) = Symbol(x["name"])
 to_symbol(comp::Component) = comp.name
+to_symbol(x) = Symbol(x["name"])
 
 """
     find_iv finds the unique independent variable
@@ -131,7 +131,7 @@ end
     it returns a Dictionary of Var to groups (Set of Vars)
 """
 function find_equivalence_groups(doc::Document)
-    doc.groups_computed[] && return doc.groups
+    doc.groups_computed && return doc.groups
     groups = doc.groups
     empty!(groups)
 
@@ -153,7 +153,7 @@ function find_equivalence_groups(doc::Document)
         end
     end
 
-    doc.groups_computed[] = true
+    doc.groups_computed = true
     return groups
 end
 
@@ -354,7 +354,7 @@ end
 ###############################################################################
 
 function collect_initiated_values(doc::Document)
-    doc.init_computed[] && return doc.init_vars, doc.init_syms
+    doc.init_computed && return doc.init_vars, doc.init_syms
     vars = doc.init_vars
     syms = doc.init_syms
     empty!(vars)
@@ -377,7 +377,7 @@ function collect_initiated_values(doc::Document)
             end
         end
     end
-    doc.init_computed[] = true
+    doc.init_computed = true
     return vars, syms
 end
 
