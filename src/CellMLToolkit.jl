@@ -8,7 +8,6 @@ using ModelingToolkitBase: isparameter
 using SymbolicIndexingInterface: parameter_index, variable_index
 using SymbolicUtils: SymbolicUtils, operation, unwrap
 using Setfield: @set!
-using Memoize: @memoize
 using EzXML: EzXML, elements, namespace, nodecontent, parentnode, readxml, root
 using MathML: extract_mathml, parse_node
 
@@ -174,14 +173,21 @@ julia> problem.f.sys === getsys(model)
 true
 ```
 """
+struct _DefaultAssignments end
+const _DEFAULT_ASSIGNMENTS = _DefaultAssignments()
+
 function ODEProblem(
         ml::CellModel, tspan;
-        jac = false, level = 1, p = last.(list_params(ml)),
-        u0 = last.(list_states(ml))
+        jac = false, level = 1, p = _DEFAULT_ASSIGNMENTS,
+        u0 = _DEFAULT_ASSIGNMENTS
     )
     sys = ml.sys
-    state_assignments = problem_assignments(sys, unknowns(sys), u0, :u0, variable_index)
-    parameter_assignments = problem_assignments(sys, parameters(sys), p, :p, parameter_index)
+    state_assignments = u0 === _DEFAULT_ASSIGNMENTS ?
+        list_states(ml) :
+        problem_assignments(sys, unknowns(sys), u0, :u0, variable_index)
+    parameter_assignments = p === _DEFAULT_ASSIGNMENTS ?
+        list_params(ml) :
+        problem_assignments(sys, parameters(sys), p, :p, parameter_index)
     return ODEProblem(sys, Pair[state_assignments; parameter_assignments], tspan; jac = jac)
 end
 

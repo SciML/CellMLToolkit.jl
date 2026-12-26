@@ -25,6 +25,12 @@ struct Document
     xmls::Vector{EzXML.Document}
     comps::Vector{Component}
     conns::Vector{Connection}
+    iv::Dict{Symbol, Symbol}
+    groups::Dict{Var, Set{Var}}
+    groups_computed::Base.RefValue{Bool}
+    init_vars::Dict{Var, Float64}
+    init_syms::Dict{Var, Var}
+    init_computed::Base.RefValue{Bool}
 end
 
 function Document(
@@ -33,7 +39,22 @@ function Document(
         comps::Vector{Component},
         conns::Vector{Connection}
     )
-    return Document(String(path), xmls, comps, conns)
+    return Document(
+        String(path), xmls, comps, conns,
+        Dict{Symbol, Symbol}(),
+        Dict{Var, Set{Var}}(), Ref(false),
+        Dict{Var, Float64}(), Dict{Var, Var}(), Ref(false)
+    )
+end
+
+function invalidate_caches!(doc::Document)
+    empty!(doc.iv)
+    empty!(doc.groups)
+    doc.groups_computed[] = false
+    empty!(doc.init_vars)
+    empty!(doc.init_syms)
+    doc.init_computed[] = false
+    return nothing
 end
 
 components(doc::Document) = doc.comps

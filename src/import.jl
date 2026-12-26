@@ -12,12 +12,14 @@ function add_component!(doc::Document, name::Symbol, node::EzXML.Node, populate:
     comp = Component(name, node, Set{Symbol}())
     populate && populate_dependency!(doc, comp)
     push!(doc.comps, comp)
+    invalidate_caches!(doc)
     return comp
 end
 
 function add_connection!(doc::Document, c1::Symbol, c2::Symbol, vars::Vector{Pair{Var, Var}})
     conn = Connection(c1, c2, vars)
     push!(doc.conns, conn)
+    invalidate_caches!(doc)
     return conn
 end
 
