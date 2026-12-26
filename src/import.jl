@@ -90,8 +90,7 @@ function resolve_imports!(doc::Document)
             push!(C, old_name)
         end
 
-        # second, import implicitly imported component, as defined by closure
-        #for c in find_closure(child, collect(keys(L)))
+        # second, import implicit dependencies from encapsulation
         for old_name in D
             if old_name ∉ C
                 old_comp = find_component(child, old_name)
@@ -112,31 +111,6 @@ function resolve_imports!(doc::Document)
         end
     end
     return
-end
-
-"""
-    find_closure finds the transitive closure of a list of components (l) minus
-    the list itself, i.e., it returns the list of components in doc which are
-    reachable through a chain of connections starting from any component in l.
-"""
-function find_closure(doc::Document, l)
-    n = copy(l)
-
-    done = false
-    while !done
-        done = true
-        for (c1, c2) in components.(connections(doc))
-            if c1 ∈ n && c2 ∉ n
-                push!(n, c2)
-                done = false
-            elseif c1 ∉ n && c2 ∈ n
-                push!(n, c1)
-                done = false
-            end
-        end
-    end
-
-    return [x for x in n if x ∉ l]
 end
 
 """
