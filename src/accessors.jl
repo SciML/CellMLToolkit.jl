@@ -4,12 +4,16 @@
 #   get_*:          returns a single 'Ezxml(doc).Node'
 #   list_*_names:   returns a list of String
 
+const MATHML_NS_PAIR = ["y" => "http://www.w3.org/1998/Math/MathML"]
+
 EzXML.root(doc::Document) = root(first(doc.xmls))
 
 cellml_ns(doc::Document) = cellml_ns(first(doc.xmls))
 cellml_ns(comp::Component) = cellml_ns(comp.node)
 
-nodeof(xml) = applicable(hasroot, xml) ? root(xml) : xml
+nodeof(doc::Document) = root(first(doc.xmls))
+nodeof(xml::XMLDocT) = root(xml)
+nodeof(node::XMLNodeT) = node
 nodeof(comp::Component) = comp.node
 
 """
@@ -77,7 +81,7 @@ variables_of(x) = (x["variable_1"], x["variable_2"])
     comp is an Ezxml(doc) as returned by list_components
 """
 function find_state_names(comp)
-    nodes = findall("./y:math/y:apply", nodeof(comp), ["y" => mathml_ns])
+    nodes = findall("./y:math/y:apply", nodeof(comp), MATHML_NS_PAIR)
     names = String[]
     for n in nodes
         e = elements(n)
@@ -97,7 +101,7 @@ end
     comp is an Ezxml(doc) as returned by list_components
 """
 function find_alg_names(comp)
-    nodes = findall("./y:math/y:apply", nodeof(comp), ["y" => mathml_ns])
+    nodes = findall("./y:math/y:apply", nodeof(comp), MATHML_NS_PAIR)
     names = String[]
     for n in nodes
         e = elements(n)
@@ -112,10 +116,10 @@ end
     list_component_math returns a list of the math elements in the
     given component
 """
-list_component_math(comp) = findall("./y:math", nodeof(comp), ["y" => mathml_ns])
+list_component_math(comp) = findall("./y:math", nodeof(comp), MATHML_NS_PAIR)
 
 function list_component_bvar(comp)
-    return findall(".//y:math//y:bvar/y:ci", nodeof(comp), ["y" => mathml_ns])
+    return findall(".//y:math//y:bvar/y:ci", nodeof(comp), MATHML_NS_PAIR)
 end
 
 """
@@ -156,6 +160,6 @@ function list_encapsulation(doc, comp)
                 return nodes
             end
         end
-        return Any[]
+        return XMLNodeT[]
     end
 end

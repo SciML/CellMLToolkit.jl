@@ -1,16 +1,14 @@
 module CellMLToolkit
 
-using EzXML: EzXML, elements, hasroot, namespace, nodecontent, parentnode, readxml, root
-using MathML: extract_mathml, parse_node
-using Memoize: @memoize
-using SymbolicIndexingInterface: parameter_index, variable_index
-using SymbolicUtils: SymbolicUtils, operation, unwrap
 using ModelingToolkit: ModelingToolkit, @parameters, @variables, Differential,
-    Equation, ODEProblem, System,
+    Equation, Num, ODEProblem, System,
     equations, parameters, mtkcompile,
     substitute, unknowns, initial_conditions, guesses
-using ModelingToolkitBase: isparameter
+using SymbolicIndexingInterface: parameter_index, variable_index
+using SymbolicUtils: SymbolicUtils, operation, unwrap
 using Setfield: @set!
+using EzXML: EzXML, ElementNode, XMLDocument, elements, namespace, nodecontent, parentnode, parsexml, readxml, root
+using MathML: extract_mathml, parse_node
 
 include("structures.jl")
 include("accessors.jl")
@@ -174,14 +172,21 @@ julia> problem.f.sys === getsys(model)
 true
 ```
 """
+struct _DefaultAssignments end
+const _DEFAULT_ASSIGNMENTS = _DefaultAssignments()
+
 function ODEProblem(
         ml::CellModel, tspan;
-        jac = false, level = 1, p = last.(list_params(ml)),
-        u0 = last.(list_states(ml))
+        jac = false, level = 1, p = _DEFAULT_ASSIGNMENTS,
+        u0 = _DEFAULT_ASSIGNMENTS
     )
     sys = ml.sys
-    state_assignments = problem_assignments(sys, unknowns(sys), u0, :u0, variable_index)
-    parameter_assignments = problem_assignments(sys, parameters(sys), p, :p, parameter_index)
+    state_assignments = u0 === _DEFAULT_ASSIGNMENTS ?
+        list_states(ml) :
+        problem_assignments(sys, unknowns(sys), u0, :u0, variable_index)
+    parameter_assignments = p === _DEFAULT_ASSIGNMENTS ?
+        list_params(ml) :
+        problem_assignments(sys, parameters(sys), p, :p, parameter_index)
     return ODEProblem(sys, Pair[state_assignments; parameter_assignments], tspan; jac = jac)
 end
 
@@ -259,12 +264,36 @@ using PrecompileTools: @compile_workload, @setup_workload
 
 @setup_workload begin
     precompile_model_path = joinpath(@__DIR__, "..", "models", "lorenz.cellml.xml")
+    precompile_mathml = """
+    <math xmlns="http://www.w3.org/1998/Math/MathML">
+      <apply><eq/>
+        <ci>y</ci>
+        <apply><plus/>
+          <apply><divide/><apply><exp/><ci>x</ci></apply><apply><ln/><apply><power/><ci>x</ci><cn>2.0</cn></apply></apply></apply>
+          <piecewise>
+            <piece>
+              <cn>1.0</cn>
+              <apply><and/>
+                <apply><geq/><ci>x</ci><cn>0.0</cn></apply>
+                <apply><leq/><apply><floor/><ci>x</ci></apply><cn>10.0</cn></apply>
+              </apply>
+            </piece>
+            <otherwise><cn>0.0</cn></otherwise>
+          </piecewise>
+        </apply>
+      </apply>
+    </math>
+    """
     @compile_workload begin
         model = CellModel(precompile_model_path)
         getsys(model)
         list_params(model)
         list_states(model)
         ModelingToolkit.ODEProblem(model, (0.0, 1.0))
+        math_doc = parsexml(precompile_mathml)
+        for m in extract_mathml(math_doc)
+            parse_node(m)
+        end
     end
 end
 

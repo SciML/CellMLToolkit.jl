@@ -1,17 +1,17 @@
-const cellml_ns(xml) = namespace(nodeof(xml))
 const mathml_ns = "http://www.w3.org/1998/Math/MathML"
+cellml_ns(xml) = namespace(nodeof(xml))
 
 create_var(x) = unwrap((@variables $x)[1])
 create_var(x, iv) = unwrap((@variables $x(iv))[1])
 
-function create_param(x)
+function create_param(x)::Num
     y = Symbol(x)
     return first(@parameters $y)
 end
 
 to_symbol(x::Symbol) = x
 to_symbol(x::AbstractString) = Symbol(x)
-to_symbol(x) = Symbol(x["name"])
+to_symbol(x::XMLNodeT) = Symbol(x["name"])
 to_symbol(comp::Component) = comp.name
 
 """
@@ -21,7 +21,7 @@ find_iv(doc::Document) = infer_iv(doc)[:β]
 
 function find_iv(doc::Document, comp)
     d = infer_iv(doc)
-    return haskey(d, to_symbol(comp)) ? d[to_symbol(comp)] : d[:β]
+    return get(d, to_symbol(comp), d[:β])
 end
 
 get_ivₚ(doc::Document) = create_param(find_iv(doc))
@@ -46,7 +46,9 @@ function find_components_iv(doc::Document)
     return dv, nv
 end
 
-@memoize function infer_iv(doc::Document)
+function infer_iv(doc::Document)
+    isempty(doc.iv) || return doc.iv
+
     # phase 1, find direct component ivs
     dv, dn = find_components_iv(doc)
     syms = unique(collect(values(dv)))
@@ -56,60 +58,88 @@ end
     end
 
     if isempty(dn) && length(syms) == 1
-        return Dict(:β => syms[1])
+        doc.iv[:β] = syms[1]
+        return doc.iv
     end
 
     groups = find_equivalence_groups(doc)
-    V = ∪([groups[Var(first(x), last(x))] for x in dv]...)
+    V = Set{Var}()
+    for (k, v) in dv
+        union!(V, groups[Var(k, v)])
+    end
     syms = unique([v.var for v in V])
 
     if length(syms) == 1
-        return Dict(:β => syms[1])
+        doc.iv[:β] = syms[1]
+        return doc.iv
     end
 
     @warn "more than one name is identified for the independent variable. It is changed to :τ."
 
-    d = Dict(:β => :τ)
+    doc.iv[:β] = :τ
     for v in V
-        d[v.comp] = v.var
+        doc.iv[v.comp] = v.var
     end
-    return d
+    return doc.iv
 end
 
 ###############################################################################
 
 make_var(c, v) = Var(to_symbol(c), to_symbol(v))
 
-names_to_varset(comp, l) = Set([make_var(comp, x) for x in l])
+names_to_varset(comp, l) = Set{Var}(make_var(comp, x) for x in l)
 
 """
     list_component_lhs returns a set of Var composed of all variables in component
     comp that occur on the left-hand-side of an ODE or algebraic equation
 """
 function list_component_lhs(comp)
-    return names_to_varset(comp, find_state_names(comp)) ∪
-        names_to_varset(comp, find_alg_names(comp))
+    nodes = findall("./y:math/y:apply", nodeof(comp), MATHML_NS_PAIR)
+    lhs = Set{Var}()
+    csym = to_symbol(comp)
+    for n in nodes
+        e = elements(n)
+        if e[1].name == "eq"
+            if e[2].name == "apply"
+                h = elements(e[2])
+                if h[1].name == "diff" && h[3].name == "ci"
+                    push!(lhs, Var(csym, Symbol(strip(nodecontent(h[3])))))
+                end
+            elseif e[2].name == "ci"
+                push!(lhs, Var(csym, Symbol(strip(nodecontent(e[2])))))
+            end
+        end
+    end
+    return lhs
 end
 
 """
-    list_component_lhs returns a set of Var composed of all variables anywhere in
+    list_all_lhs returns a set of Var composed of all variables anywhere in
     the doc document that occur on the left-hand-side of an ODE or algebraic equation
 """
-list_all_lhs(doc::Document) = ∪([list_component_lhs(c) for c in components(doc)]...)
+function list_all_lhs(doc::Document)
+    lhs = Set{Var}()
+    for c in components(doc)
+        union!(lhs, list_component_lhs(c))
+    end
+    return lhs
+end
 
 """
     find_equivalence_groups categorizes all the variables in the doc document
     based on the connections into equivalence groups
     it returns a Dictionary of Var to groups (Set of Vars)
 """
-@memoize function find_equivalence_groups(doc::Document)
-    groups = Dict{Var, Set{Var}}()
+function find_equivalence_groups(doc::Document)
+    doc.groups_computed && return doc.groups
+    groups = doc.groups
+    empty!(groups)
 
     # phase 1: each variable belongs to only one set composed of the variable itself
     for c in components(doc)
         for v in list_component_variables(c)
             u = make_var(c, v)
-            groups[u] = Set([u])
+            groups[u] = Set{Var}((u,))
         end
     end
 
@@ -123,6 +153,7 @@ list_all_lhs(doc::Document) = ∪([list_component_lhs(c) for c in components(doc
         end
     end
 
+    doc.groups_computed = true
     return groups
 end
 
@@ -132,7 +163,7 @@ end
         true: Var is a left-hand-side variable
         false: Var is not a left-hand-side variable (should be a parameter)
 """
-@memoize function classify_variables(doc::Document)
+function classify_variables(doc::Document)
     groups = find_equivalence_groups(doc)
     lhs = list_all_lhs(doc)
     class = Dict{Var, Bool}()
@@ -144,15 +175,15 @@ end
         end
         class[first(g)] = (n == 1)
     end
-    class
+    return class
 end
 
 """
     translate_connections translates the list of MathML connections to
     a list of ModelingToolkit equations
 """
-function translate_connections(doc::Document, systems, class)
-    a = []
+function translate_connections(doc::Document, systems::Dict{Symbol, System}, class::Dict{Var, Bool})
+    a = Equation[]
     for conn in connections(doc)
         for (u1, u2) in variables(conn)
             if class[u1] && class[u2]
@@ -165,51 +196,57 @@ function translate_connections(doc::Document, systems, class)
     return a
 end
 
-"""
-    pre_substitution generates the substitution rules to be applied to
-    individual systems before mtkcompile merges them together
-
-    it morphes variables and parameters to their correct form for ModelingToolkit
-    based on the global CellML doc information
-"""
-function pre_substitution(doc::Document, comp, class)
-    ivₚ = get_ivₚ(doc)
+function build_component_substitutions(doc::Document, comp::Component, class::Dict{Var, Bool}, ivₚ)
+    uiv = unwrap(ivₚ)
+    T = typeof(uiv)
     ivₘ = find_iv(doc, comp)
+    csym = to_symbol(comp)
 
-    vars = to_symbol.(list_component_variables(comp))
+    sub_dict = Dict{T, T}()
+    states = T[]
+    ps = T[]
 
-    states = [create_var(x) => create_var(x, ivₚ) for x in vars if class[make_var(comp, x)]]
-    params = [
-        create_var(x) => create_param(x)
-            for x in vars if !class[make_var(comp, x)] && !isequal(x, ivₘ)
-    ]
-    ivsub = [create_var(ivₘ) => ivₚ]
+    for v in list_component_variables(comp)
+        x = to_symbol(v)
+        if class[Var(csym, x)]
+            st = create_var(x, ivₚ)::T
+            sub_dict[create_var(x)::T] = st
+            push!(states, st)
+        elseif !isequal(x, ivₘ)
+            pm = unwrap(create_param(x))::T
+            sub_dict[create_var(x)::T] = pm
+            push!(ps, pm)
+        end
+    end
+    sub_dict[create_var(ivₘ)::T] = uiv
 
-    return states ∪ params ∪ ivsub
+    return sub_dict, states, ps
 end
 
-function remove_rhs_diff(eqs)
-    return [eq.lhs => eq.rhs for eq in eqs if operation(eq.lhs) isa Differential]
+function remove_rhs_diff(eqs::Vector{Equation}, ::Type{T}) where {T}
+    d = Dict{T, Any}()
+    for eq in eqs
+        if operation(eq.lhs) isa Differential
+            d[eq.lhs::T] = eq.rhs
+        end
+    end
+    return d
 end
 
-"""
-    post_substitution generates the substitution rules to be applied to
-    the merged system after mtkcompile is applied
-
-    if changes the names of the independent variable (iv) in each system
-    to the global iv name
-
-    TODO: this function assumes the basic iv name is the same among all systems
-"""
-function post_substitution(doc, systems)
+function post_substitution(doc::Document, systems::Dict{Symbol, System}, ivₚ = get_ivₚ(doc))
     iv = find_iv(doc)
-    ivₚ = get_ivₚ(doc)
-    return [create_param(string(s) * "₊" * string(iv)) => ivₚ for s in keys(systems)]
+    uiv = unwrap(ivₚ)
+    T = typeof(uiv)
+    d = Dict{T, T}()
+    for s in keys(systems)
+        d[unwrap(create_param(string(s) * "₊" * string(iv)))::T] = uiv
+    end
+    return d
 end
 
 ##############################################################################
 
-function _substitute_expr(expr, d)
+function _substitute_expr(expr, d::AbstractDict)
     result = substitute(expr, d)
     # SymbolicUtils 4 doesn't descend into Differential arguments,
     # so manually substitute inside them
@@ -222,10 +259,11 @@ function _substitute_expr(expr, d)
     return result
 end
 
-function substitute_eqs(eqs, s)
-    d = Dict(s)
-    return [_substitute_expr(eq.lhs, d) ~ _substitute_expr(eq.rhs, d) for eq in eqs]
+function substitute_eqs(eqs::Vector{Equation}, d::AbstractDict)
+    return Equation[_substitute_expr(eq.lhs, d) ~ _substitute_expr(eq.rhs, d) for eq in eqs]
 end
+
+substitute_eqs(eqs::Vector{Equation}, s) = substitute_eqs(eqs, Dict(s))
 
 """
     process_components is the main entry point
@@ -233,17 +271,18 @@ end
 
     use simplify=false only for debugging purposes!
 """
-function process_components(doc::Document; simplify = true)
+function process_components(doc::Document; simplify::Bool = true)
     extract_mathml.(doc.xmls)     # this is called here for the side-effect of disambiguiting equals
     infer_iv(doc)
 
+    ivₚ = get_ivₚ(doc)
     class = classify_variables(doc)
-    systems = subsystems(doc, class)
-    post_sub = post_substitution(doc, systems)
+    systems = subsystems(doc, class, ivₚ)
+    post_sub = post_substitution(doc, systems, ivₚ)
 
     sys = System(
-        Vector{Equation}(translate_connections(doc, systems, class)),
-        get_ivₚ(doc),
+        translate_connections(doc, systems, class),
+        ivₚ,
         systems = collect(values(systems)),
         name = gensym(:cellml)
     )
@@ -270,9 +309,9 @@ end
 
     class is the output of classify_variables
 """
-function subsystems(doc::Document, class)
+function subsystems(doc::Document, class::Dict{Var, Bool}, ivₚ = get_ivₚ(doc))
     return Dict{Symbol, System}(
-        to_symbol(comp) => process_component(doc, comp, class)
+        to_symbol(comp) => process_component(doc, comp, class, ivₚ)
             for comp in components(doc)
     )
 end
@@ -283,57 +322,70 @@ end
     comp in the name of the component
     class is the output of classify_variables
 """
-function process_component(doc::Document, comp, class)
+function process_component(doc::Document, comp::Component, class::Dict{Var, Bool}, ivₚ = get_ivₚ(doc))
     math = list_component_math(comp)
-    pre_sub = pre_substitution(doc, comp, class)
+    sub_dict, states, ps = build_component_substitutions(doc, comp, class, ivₚ)
+    T = eltype(states)
 
-    if length(math) == 0
+    if isempty(math)
         eqs = Equation[]
     else
-        eqs = vcat(parse_node.(math)...)
-        eqs = substitute_eqs(eqs, pre_sub)
-        sub_rhs = remove_rhs_diff(eqs)
-        sub_rhs_dict = Dict(sub_rhs)
-        eqs = Equation[eq.lhs ~ substitute(eq.rhs, sub_rhs_dict) for eq in eqs]
+        eqs = Equation[]
+        for m in math
+            parsed = parse_node(m)
+            if parsed isa AbstractVector
+                for eq in parsed
+                    push!(eqs, eq::Equation)
+                end
+            else
+                push!(eqs, parsed::Equation)
+            end
+        end
+        eqs = substitute_eqs(eqs, sub_dict)
+        sub_rhs_dict = remove_rhs_diff(eqs, T)
+        if !isempty(sub_rhs_dict)
+            eqs = Equation[eq.lhs ~ substitute(eq.rhs, sub_rhs_dict) for eq in eqs]
+        end
     end
 
-    ivₚ = get_ivₚ(doc)
-    ps = [
-        last(x)
-            for x in values(pre_sub)
-            if isparameter(last(x)) && !isequal(last(x), ivₚ)
-    ]
-    states = [
-        last(x)
-            for x in values(pre_sub)
-            if !isparameter(last(x)) && !isequal(last(x), ivₚ)
-    ]
     return System(eqs, ivₚ, states, ps; name = to_symbol(comp))
 end
 
 ###############################################################################
 
 function collect_initiated_values(doc::Document)
-    vars = Dict{Var, Float64}()
-    syms = Dict{Var, Var}()
+    doc.init_computed && return doc.init_vars, doc.init_syms
+    vars = doc.init_vars
+    syms = doc.init_syms
+    empty!(vars)
+    empty!(syms)
 
     for comp in components(doc)
+        csym = to_symbol(comp)
         for v in list_initiated_variables(comp)
-            val = Meta.parse(v["initial_value"])
-            if val isa Symbol
-                syms[make_var(to_symbol(comp), v)] = make_var(to_symbol(comp), val)
+            raw = strip(v["initial_value"])
+            parsed = tryparse(Float64, raw)
+            if parsed !== nothing
+                vars[Var(csym, to_symbol(v))] = parsed
             else
-                vars[make_var(to_symbol(comp), v)] = Float64(val)
+                val = Meta.parse(raw)
+                if val isa Symbol
+                    syms[Var(csym, to_symbol(v))] = Var(csym, val)
+                else
+                    vars[Var(csym, to_symbol(v))] = Float64(val)
+                end
             end
         end
     end
+    doc.init_computed = true
     return vars, syms
 end
 
 function split_sym(sym)
-    # # remove dependency, e.g., (time) from the end
+    # remove dependency, e.g., (time) from the end
     s = replace(string(sym), r"\([^\)]*\)" => "")
-    return make_var(split(s, "₊")...)
+    parts = split(s, "₊")
+    return Var(Symbol(parts[1]), Symbol(parts[2]))
 end
 
 find_sys_p(doc::Document, sys) = find_list_value(doc, parameters(sys), guesses(sys))
@@ -341,20 +393,24 @@ find_sys_u0(doc::Document, sys) = find_list_value(doc, unknowns(sys), guesses(sy
 
 function find_list_value(doc::Document, names, source_map = nothing)
     vars, syms = collect_initiated_values(doc)
-    varkeys = Set(keys(vars))
     groups = find_equivalence_groups(doc)
 
-    vals = []
+    vals = Pair[]
+    sizehint!(vals, length(names))
 
     for x in names
         source = isnothing(source_map) ? x : get(source_map, x, x)
         u = split_sym(source)
-        u = haskey(syms, u) ? syms[u] : u
-        var = groups[u] ∩ varkeys
-        if length(var) == 0
-            error("value of $x is not found")
+        u = get(syms, u, u)
+        found = false
+        for candidate in groups[u]
+            if haskey(vars, candidate)
+                push!(vals, x => vars[candidate])
+                found = true
+                break
+            end
         end
-        push!(vals, x => vars[first(var)])
+        found || error("value of $x is not found")
     end
     return vals
 end
