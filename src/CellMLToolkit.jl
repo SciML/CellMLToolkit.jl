@@ -1,6 +1,6 @@
 module CellMLToolkit
 
-using EzXML: EzXML, elements, hasroot, namespace, nodecontent, parentnode, readxml, root
+using EzXML: EzXML, elements, hasroot, namespace, nodecontent, readxml, root
 using MathML: extract_mathml, parse_node
 using Memoize: @memoize
 using SymbolicIndexingInterface: parameter_index, variable_index
