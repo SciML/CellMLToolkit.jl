@@ -27,6 +27,8 @@ makedocs(
     clean = true, doctest = true, checkdocs = :exports, linkcheck = true,
     linkcheck_ignore = [
         "https://journals.physiology.org/doi/full/10.1152/ajpheart.00794.2003",
+        "https://models.physiomeproject.org/welcome",
+        "https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1002061",
     ],
     format = Documenter.HTML(;
         assets = ["assets/favicon.ico"],
